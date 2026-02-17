@@ -1,98 +1,129 @@
-Secure Remote SSH + SFTP Access on macOS
+Secure Remote Access Architecture for ma*S
+Custom SSH Service • Key‑Based Authentication • Restricted SFTP Environment
+Project Status: In Development (Security Hardening Phase Pending)
 
-Project‑phase documentation — beginner‑friendly, and safe.
-This project demonstrates how to expose a macOS machine securely over the internet using a custom SSH service, key‑based authentication, and a restricted SFTP environment.
-The goal is to enable remote file access while keeping the system minimally exposed and fully protected.
-All IP addresses, ports, usernames, and paths in this document are fictional placeholders.:)
+Overview
+This project documents a secure, minimal‑exposure remote access setup for macOS.
+It provides:
+	•	A dedicated SSH daemon running on a custom port
+	•	Key‑only authentication (password login disabled)
+	•	A restricted SFTP environment with controlled folder access
+	•	A macOS‑native, TCC‑compatible method for exposing Desktop/Downloads safely
+	•	A foundation for future intrusion detection and automated IP banning
+All IPs, ports, and usernames in this documentation are fictional placeholders.
 
-1. Running a dedicated SSH service on a custom port
-Instead of using the built‑in macOS SSH service, this setup launches a separate SSH daemon on a custom port, for example:
-Terminal:
+Architecture Summary
+Terminal :
+
+┌──────────────────────────────┐
+│   Remote Client (SSH/SFTP)   │
+│   - ED25519 keypair          │
+│   - Custom port              │
+└───────────────┬──────────────┘
+                │
+                ▼
+┌────────────────────────────────────────┐
+│        Internet / Router NAT           │
+│  Port Forward: 48217 → macOS:48217     │
+└───────────────────┬────────────────────┘
+                    │
+                    ▼
+┌────────────────────────────────────────┐
+│        macOS Host (Hardened)           │
+│  - Custom SSH daemon (launchd)         │
+│  - Key‑only authentication             │
+│  - Dedicated SFTP root (~/sftp)        │
+│  - Symlink access to Desktop/Downloads │
+└────────────────────────────────────────┘
+
+1. Custom SSH Daemon on a Non‑Standard Port
+Instead of exposing the system’s built‑in SSH service, a separate SSH daemon is launched using a custom configuration and port, e.g.:
+Terminal :
 
 Port 48217
-A custom sshd_config file is created, and a launchd service starts this isolated SSH instance.
-This keeps the system’s default SSH untouched and exposes only the hardened instance to the internet.
+This instance is managed by a dedicated launchd service, isolating it from the system SSH and reducing the attack surface.
 
-2. Router port forwarding
-To make the service reachable externally, configure your router:
-	•	External port → 48217
-	•	Internal port → 48217
-	•	Target → local IP of the macOS machine
-This allows remote clients to reach the custom SSH daemon.
+2.Router Port Forwarding
+To allow external access:
+	•	External port: 48217
+	•	Internal port: 48217
+	•	Target: Local IP of the macOS host
+This exposes only the hardened SSH instance, not the entire system.
 
-3. Key‑based authentication (password login disabled)
-Generate an ED25519 keypair on the client:
-Terminal:
+3.  Key‑Based Authentication (Recommended: ED25519)
+Generate a keypair on the client:
+Terminal :
 
 ssh-keygen -t ed25519 -f ~/.ssh/remote-access-key
-Copy the public key to the server:
-Terminal:
+Deploy the public key to the server:
+Terminal :
 
 ~/.ssh/authorized_keys
-Set permissions:
-Terminal:
+Set secure permissions:
+Terminal :
 
 chmod 700 ~/.ssh
 chmod 600 ~/.ssh/authorized_keys
 Connect using:
-Terminal:
+Terminal :
 
 ssh -p 48217 -i ~/.ssh/remote-access-key user@example-public-ip
-This eliminates password‑based attacks entirely.
+Password authentication is disabled for maximum security.
 
-4. SFTP access using the same SSH key
-SFTP works automatically through the custom SSH service.
-However, macOS protects certain folders (Desktop, Documents, Downloads) with TCC security, so SFTP cannot access them directly.
+4.  SFTP Access Through the Custom SSH Service
+SFTP is automatically available through the custom SSH daemon.
+However, macOS protects certain directories (Desktop, Documents, Downloads) via TCC, preventing direct SFTP access.
 
-5. Creating a dedicated SFTP directory (safe and minimal)
-To avoid exposing the entire filesystem, create a dedicated folder:
-Terminal:
+5.  Creating a Restricted SFTP Root
+To avoid exposing the entire filesystem, a dedicated SFTP directory is created:
+Terminal :
 
 mkdir ~/sftp
 chmod 755 ~/sftp
-This becomes the SFTP “root”, ensuring the remote client only sees what you explicitly allow.
+This directory becomes the remote root, ensuring controlled access.
 
-6. Accessing Desktop and Downloads via symlinks
-Because TCC blocks direct access, symbolic links provide a safe workaround:
-Terminal:
+6. 🔗 Safe Access to Desktop & Downloads (macOS‑Compatible)
+macOS TCC restrictions prevent direct SFTP access to Desktop/Downloads.
+A safe, OS‑compliant workaround is to expose them via symlinks:
+Terminal :
 
 ln -s ~/Desktop ~/sftp/Desktop
 ln -s ~/Downloads ~/sftp/Downloads
-This method:
-	•	does not bypass macOS security
-	•	does not require Full Disk Access
-	•	keeps the system protected
-	•	still allows remote access to the two most useful folders
+This approach:
+	•	Does not bypass macOS security
+	•	Does not require Full Disk Access
+	•	Keeps the system protected
+	•	Still provides remote access to essential folders
 
-7. SFTP client configuration (example: FileZilla)
+7. SFTP Client Configuration (Example: FileZilla)
 Recommended settings:
 	•	Protocol: SFTP
 	•	Host: example public IP (e.g., 203.0.113.42)
 	•	Port: 48217
 	•	User: macOS account
 	•	Authentication: Key file
-	•	Key file: the private key generated earlier
-	•	Default remote directory: Terminal:   /Users/username/sftp
+	•	Key file: remote-access-key
+	•	Default remote directory: Terminal :   /Users/username/sftp
 	•	   
 This prevents the client from attempting to enter protected directories.
 
-8. Security enhancements (in progress)
-This project is still in development.
-Upcoming features include:
-	•	SSH hardening
-	•	brute‑force detection
-	•	automatic IP banning
-	•	firewall rate‑limiting
-	•	intrusion logging and analysis
-These will be added in future revisions.
+8. 🔒 Security Roadmap (In Progress)
+Upcoming enhancements:
+	•	SSH hardening (MaxAuthTries, LoginGraceTime, etc.)
+	•	Brute‑force detection
+	•	Automated IP banning (PF firewall overload rules)
+	•	Intrusion logging and analysis
+	•	Optional monitoring dashboard
+These features will be added in future revisions.
 
-Summary
-This setup provides:
-	•	secure remote SSH access
-	•	key‑based authentication
-	•	isolated SSH daemon
-	•	restricted SFTP environment
-	•	safe access to Desktop and Downloads
-	•	no Full Disk Access required
-	•	minimal attack surface
-It is a clean, modern, macOS‑friendly approach to remote access.
+✔️ Summary
+This project provides a clean, modern, and secure remote access architecture for macOS:
+	•	Custom SSH daemon on a non‑standard port
+	•	Key‑only authentication
+	•	Restricted SFTP environment
+	•	Safe access to Desktop/Downloads via symlinks
+	•	Minimal attack surface
+	•	Fully compatible with macOS security (TCC)
+It is ideal for remote file management, development workflows, and secure personal infrastructure.
+
+License: Fr2xe
